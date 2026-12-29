@@ -3,7 +3,7 @@
 **Site: https://quvonchn.github.io/price-tracker/**
 
 - Current price of both materials, with the time it was last fetched
-- Line charts for 1 month to 5 years, by day or by month
+- Line charts for 1 month to 5 years, by day or by month, or one chosen month day by day
 - Analysis of whether the two prices move together
 - **Download as Excel**: latest prices, 5 years of daily prices, monthly summary, analysis
 - Telegram bot [@alu_pvc_narx_bot](https://t.me/alu_pvc_narx_bot) in Uzbek, Russian and English: current prices on Start, and a message when a price moves 1.5% or more in a day

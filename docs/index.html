@@ -43,6 +43,8 @@
   fieldset label:has(:checked) { background: var(--text); color: var(--surface); border-color: var(--text); }
   fieldset label:has(:disabled) { color: var(--axis); cursor: not-allowed; }
   fieldset label:has(:focus-visible) { outline: 2px solid var(--aluminium); outline-offset: 2px; z-index: 1; }
+  .month { display: flex; align-items: center; gap: 12px; }
+  select { font: inherit; color: inherit; background: var(--surface); padding: 6px 10px; border: 1px solid var(--axis); border-radius: 6px; }
   .pair figure { margin: 0; min-width: 0; }
   body > figure { margin-inline: 0; margin-bottom: 0; }
   .plot { position: relative; height: 240px; margin-top: 12px; }
@@ -83,6 +85,9 @@
     <label><input type="radio" name="step" value="daily" checked>Daily</label>
     <label><input type="radio" name="step" value="monthly">Monthly</label>
   </fieldset>
+  <label class="month"><span class="muted">One month, day by day</span>
+    <select name="month" autocomplete="off"><option value="">Choose…</option></select>
+  </label>
 </form>
 
 <figure>
@@ -199,7 +204,7 @@ function draw(id, dates, lines, { axis, tooltip, footer, description }) {
         borderColor: color(MATERIALS[line.material]),
         borderWidth: 2,
         borderJoinStyle: "round",
-        pointRadius: line.circles ? dates.map(d => (line.circles(d) ? 4 : 0)) : 0,
+        pointRadius: dates.map(d => ((line.circles && line.circles(d)) || dates.length === 1 ? 4 : 0)),
         pointBackgroundColor: color("--surface"),
         pointBorderWidth: 2,
         pointHoverRadius: 5,
@@ -255,24 +260,52 @@ function draw(id, dates, lines, { axis, tooltip, footer, description }) {
   });
 }
 
+function fillMonths() {
+  const select = $("filters").elements.month;
+  const months = data.monthly.dates.toReversed();
+  if (select.options.length === months.length + 1) return;
+  const chosen = select.value;
+  select.length = 1;
+  for (const month of months) add(select, "option", dateText(month, { month: "long", year: "numeric" })).value = month;
+  select.value = chosen;
+}
+
+// A chosen month replaces the period and the step, and the other way round
+function changeFilter({ target }) {
+  const form = $("filters").elements;
+  if (target.name !== "month") {
+    form.month.value = "";
+    if (!form.period.value) form.period.value = "12";
+  } else if (target.value) {
+    for (const input of form.period) input.checked = false;
+    form.step.value = "daily";
+  } else {
+    form.period.value = "12";
+  }
+  render();
+}
+
 function render() {
   const form = $("filters").elements;
+  const month = form.month.value;
   const monthly = form.step.value === "monthly";
   for (const input of form.period) input.disabled = monthly && input.value < 12;
-  if (monthly && form.period.value < 12) form.period.value = "12";
+  if (monthly && !month && form.period.value < 12) form.period.value = "12";
 
   // Start from the last date on or before the beginning of the period
   const table = data[form.step.value];
   const start = new Date(data.daily.dates.at(-1));
   start.setUTCMonth(start.getUTCMonth() - form.period.value);
   const from = Math.max(0, table.dates.findLastIndex(d => d <= start.toISOString().slice(0, d.length)));
-  const dates = table.dates.slice(from);
+  const inMonth = month ? table.dates.map((d, i) => i).filter(i => table.dates[i].startsWith(month)) : null;
+  const [first, end] = month ? [inMonth[0], inMonth.at(-1) + 1] : [from, table.dates.length];
+  const dates = table.dates.slice(first, end);
   const switched = date => data.pvc_switches.some(d => d.startsWith(date));
 
   const switchText = date => (switched(date) ? "The PVC contract switched here" : "");
 
   const names = Object.keys(MATERIALS);
-  const prices = names.map(m => table[m].price.slice(from));
+  const prices = names.map(m => table[m].price.slice(first, end));
   const growth = prices.map(p => p.map(v => (v / p[0] - 1) * 100));
 
   $("compare-title").textContent = `Price change since ${dateText(dates[0])}`;
@@ -298,11 +331,11 @@ function render() {
   }
   $("switch-note").hidden = !dates.some(switched);
 
-  $("table-title").textContent = monthly ? "Latest months" : "Latest days";
+  $("table-title").textContent = month ? dateText(month, { month: "long", year: "numeric" }) + ", day by day" : monthly ? "Latest months" : "Latest days";
   $("rows").textContent = "";
   let marked = false;
-  const count = Math.min(20, dates.length);
-  for (let i = table.dates.length - 1; i >= table.dates.length - count; i--) {
+  const count = month ? dates.length : Math.min(20, dates.length);
+  for (let i = end - 1; i >= end - count; i--) {
     const row = add($("rows"), "tr");
     add(row, "td", dateText(table.dates[i]));
     for (const m of names) {
@@ -370,6 +403,7 @@ async function load() {
   const fresh = await response.json();
   if (fresh.fetched_at === data?.fetched_at) return;
   data = fresh;
+  fillMonths();
   renderLatest();
   render();
 }
@@ -384,7 +418,7 @@ addEventListener("DOMContentLoaded", async () => {
   const refresh = () => load().catch(() => {}).then(loadLive).catch(() => {});
   refresh();
   setInterval(refresh, 60_000); // an open page shows new prices by itself
-  $("filters").addEventListener("change", render);
+  $("filters").addEventListener("change", changeFilter);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 });
 </script>
