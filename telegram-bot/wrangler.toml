@@ -1,0 +1,12 @@
+name = "alu-pvc-bot"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[triggers]
+crons = ["* * * * *"] # check the prices every minute
+
+[[d1_databases]]
+binding = "DB"
+database_name = "alu-pvc-bot"
+database_id = "c30775af-ce4e-4123-9457-99bdce7a8660"

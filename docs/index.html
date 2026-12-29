@@ -128,6 +128,7 @@
 const MATERIALS = { Aluminium: "--aluminium", PVC: "--pvc" };
 const $ = id => document.getElementById(id);
 const charts = {};
+const LIVE = "https://alu-pvc-bot.quvonchbekbotirov00.workers.dev/";
 let data;
 
 // Text helpers
@@ -145,6 +146,9 @@ function movement(value) {
 }
 function dateText(date, options = date.length === 7 ? { month: "short", year: "numeric" } : { day: "numeric", month: "short", year: "numeric" }) {
   return new Date(date.length === 7 ? date + "-01" : date).toLocaleDateString("en-GB", { ...options, timeZone: "UTC" });
+}
+function timeText(time) {
+  return new Date(time).toLocaleString("en-GB", { timeZone: "Asia/Tashkent", dateStyle: "medium", timeStyle: "short" });
 }
 function add(parent, tag, text = "", className = "") {
   const element = document.createElement(tag);
@@ -319,7 +323,7 @@ function render() {
 
 function renderLatest() {
   $("latest").textContent = $("relationship").textContent = "";
-  $("fetched").textContent = "Last fetched: " + new Date(data.fetched_at).toLocaleString("en-GB", { timeZone: "Asia/Tashkent", dateStyle: "medium", timeStyle: "short" }) + " (Tashkent)";
+  $("fetched").textContent = `Last fetched: ${timeText(data.checked_at ?? data.fetched_at)} (Tashkent)` + (data.checked_at ? `. Charts and Excel: ${timeText(data.fetched_at)}` : "");
   if (data.telegram) Object.assign($("telegram"), { href: data.telegram, hidden: false });
 
   for (const [material, now] of Object.entries(data.latest)) {
@@ -327,9 +331,9 @@ function renderLatest() {
     addKey(add(box, "h2", material), material);
     add(box, "p", number(now.price), "price");
     add(box, "p", `${now.currency} per tonne`);
-    add(box, "p", `${movement(now.change)} from the previous trading day`);
+    if (now.change !== null) add(box, "p", `${movement(now.change)} from the previous trading day`);
     add(box, "p", `${movement(now.year_change)} from a year ago`);
-    add(box, "p", `Price of ${dateText(now.date)}, ${now.source}`, "muted");
+    add(box, "p", `Price of ${now.at ? timeText(now.at) : dateText(now.date)}, ${now.source}`, "muted");
   }
 
   const link = data.relationship;
@@ -344,6 +348,20 @@ function renderLatest() {
     : link.monthly.r > 0
       ? "There is no rule that one falls when the other rises. Over months they lean the same way, so a fall in one cannot be counted on to offset a rise in the other."
       : "Over months they lean in opposite directions, so a fall in one can soften a rise in the other.";
+}
+
+// Live prices for the top of the page. The charts and the Excel file use data.json.
+async function loadLive() {
+  const response = await fetch(LIVE, { cache: "no-store" });
+  if (!response.ok) throw new Error(response.status);
+  const live = await response.json();
+  for (const now of live.prices) {
+    const old = data.latest[now.material];
+    const yearAgo = old.price / (1 + old.year_change / 100);
+    data.latest[now.material] = { ...old, ...now, year_change: (now.price / yearAgo - 1) * 100 };
+  }
+  data.checked_at = live.checked_at;
+  renderLatest();
 }
 
 async function load() {
@@ -363,7 +381,9 @@ addEventListener("DOMContentLoaded", async () => {
     $("fetched").textContent = "Could not load the prices. Reload the page to try again.";
     return;
   }
-  setInterval(() => load().catch(() => {}), 60_000); // an open page shows new prices by itself
+  const refresh = () => load().catch(() => {}).then(loadLive).catch(() => {});
+  refresh();
+  setInterval(refresh, 60_000); // an open page shows new prices by itself
   $("filters").addEventListener("change", render);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 });

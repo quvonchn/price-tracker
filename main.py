@@ -7,7 +7,7 @@ import pandas as pd
 
 import excel
 import scraper
-from analysis import ALERT_PCT, alerts, combine, monthly_table, relationship, same_contract_change
+from analysis import ALERT_PCT, combine, monthly_table, relationship, same_contract_change
 
 DOCS = Path(__file__).parent / "docs"
 DATA = DOCS / "data.json"
@@ -41,6 +41,7 @@ def latest_price(price, change, today):
         "price": price.iloc[-1],
         "date": f"{price.index[-1]:%Y-%m-%d}",
         "change": round(change.iloc[-1] * 100, 2),
+        "previous": round(price.iloc[-1] / (1 + change.iloc[-1]), 2),  # inside one contract
         "year_change": round((price.iloc[-1] / year_ago - 1) * 100, 2),
     }
 
@@ -59,7 +60,6 @@ def for_charts(prices, changes, date_format):
 
 
 def main():
-    previous = json.loads(DATA.read_text()) if DATA.exists() else {}
     fetched_at = pd.Timestamp.now("Asia/Tashkent")
     prices, changes, sources = collect()
     today = max(price.index[-1] for price in prices.values())
@@ -81,15 +81,11 @@ def main():
             "Relationship": excel.relationship_sheet(link),
         },
     )
-    messages, reported = alerts(latest, previous.get("reported", []))
-    channel = os.getenv("TELEGRAM_CHAT_ID", "")
     data = {
         "fetched_at": fetched_at.isoformat(timespec="seconds"),
         "latest": latest,
         "alert_pct": ALERT_PCT,
-        "alerts": messages,
-        "reported": reported,
-        "telegram": f"https://t.me/{channel[1:]}" if channel.startswith("@") else None,
+        "telegram": "https://t.me/alu_pvc_narx_bot",
         "relationship": link,
         "pvc_switches": [f"{day:%Y-%m-%d}" for day in switched.index[switched]],
         "daily": for_charts(prices, changes, "%Y-%m-%d"),

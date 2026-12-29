@@ -1,4 +1,4 @@
-"""What the prices mean: changes, months, the link between the materials, alerts."""
+"""What the prices mean: changes, months, the link between the materials."""
 import pandas as pd
 
 ALERT_PCT = 1.5  # a daily move this big happens about once a week per material
@@ -60,28 +60,3 @@ def reading(r, n):
         return "No clear link"
     strength = "Weak" if abs(r) < 0.3 else "Moderate" if abs(r) < 0.7 else "Strong"
     return f"{strength} link, {'same direction' if r > 0 else 'opposite directions'}"
-
-
-def alerts(latest, reported):
-    """Messages for big daily moves that have not been reported yet.
-
-    `reported` lists earlier alerts, such as "PVC 2026-12-28 rose". Each material
-    gets one alert per day and direction, also when its price moves around the limit.
-    Returns the messages and the new list.
-    """
-    messages = []
-    reported = [r for r in reported if any(r.startswith(f"{m} {now['date']} ") for m, now in latest.items())]
-    for material, now in latest.items():
-        verb = "rose" if now["change"] > 0 else "fell"
-        key = f"{material} {now['date']} {verb}"
-        if abs(now["change"]) >= ALERT_PCT and key not in reported:
-            arrow = "▲" if now["change"] > 0 else "▼"
-            messages.append(
-                f"{arrow} {material} {verb} {abs(now['change']):.1f}% from the previous trading day\n{price_line(now)}"
-            )
-            reported.append(key)
-    return messages, reported
-
-
-def price_line(now):
-    return f"{now['price']:,.2f} {now['currency']} per tonne on {pd.Timestamp(now['date']):%d %b %Y}"
