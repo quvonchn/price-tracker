@@ -9,12 +9,16 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter, Retry
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 
 YEARS = 5
 HISTORY = "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/x=/"
+# Sina sometimes does not answer in time, so each request is tried up to 4 times.
+session = requests.Session()
+session.mount("https://", HTTPAdapter(max_retries=Retry(total=3, backoff_factor=1, status_forcelist=[500, 502, 503, 504])))
 
 
 def to_price(text):
@@ -55,7 +59,7 @@ def investing(slug):
 
 
 def sina(url, **params):
-    r = requests.get(url, params=params, headers={"Referer": "https://finance.sina.com.cn"}, timeout=30)
+    r = session.get(url, params=params, headers={"Referer": "https://finance.sina.com.cn"}, timeout=15)
     r.raise_for_status()
     return r.text
 
