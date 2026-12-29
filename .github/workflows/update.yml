@@ -1,0 +1,45 @@
+name: Update prices
+on:
+  schedule:
+    - cron: "30 8,13,19 * * 1-5" # 13:30, 18:30 and 00:30 in Tashkent
+  workflow_dispatch: # started by hand: also sends the current prices to Telegram
+  push:
+    branches: [main]
+permissions:
+  contents: write # save the new prices
+  pages: write # publish the site
+  id-token: write
+concurrency: update
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.site.outputs.page_url }}
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python test.py
+      - name: Collect and analyse
+        run: xvfb-run python main.py
+      - name: Save the new prices
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs
+          git diff --cached --quiet || (git commit -m "Update prices" && git push)
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+      - id: site
+        uses: actions/deploy-pages@v5
+      - name: Send alerts
+        run: python bot.py

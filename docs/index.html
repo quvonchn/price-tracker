@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aluminium and PVC prices</title>
+<meta name="description" content="Daily Aluminium and PVC prices with charts, analysis and an Excel download.">
+<link rel="icon" href="data:,">
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.6.4/dist/chart.umd.min.js"
+  integrity="sha384-QNblkbyxBIEDBeWMlGbRmPym07awAt0w3j/IL6gBfgQ85NJYarUUYonyyUpT8zPS" crossorigin="anonymous"></script>
+<style>
+  :root {
+    color-scheme: light dark;
+    --surface: light-dark(#ffffff, #191919);
+    --text: light-dark(#191919, #efefef);
+    --muted: light-dark(#666666, #9c9c9c);
+    --grid: light-dark(#e7e7e7, #303030);
+    --axis: light-dark(#c2c2c2, #474747);
+    --aluminium: light-dark(#257de0, #338ced);
+    --pvc: light-dark(#f47230, #e76624);
+  }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; background: var(--surface); color: var(--text); }
+  h1 { font-size: 1.75rem; line-height: 1.2; margin: 0 0 4px; }
+  h2 { font-size: 1.125rem; margin: 0; }
+  p { margin: 0; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 32px 48px; }
+  body > * + *, body > figure { margin-top: 40px; }
+  .price { font-size: 2.5rem; font-weight: 650; line-height: 1.2; }
+  .key { display: inline-block; width: 18px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 8px; }
+  .actions { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+  .button { padding: 10px 18px; border-radius: 6px; background: var(--text); color: var(--surface); text-decoration: none; font-weight: 600; }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--aluminium); outline-offset: 2px; }
+  #filters { display: flex; flex-wrap: wrap; gap: 16px 32px; }
+  fieldset { border: 0; margin: 0; padding: 0; display: flex; align-items: center; }
+  legend { float: left; padding: 0; margin-right: 12px; color: var(--muted); font-size: .9rem; }
+  fieldset label { position: relative; padding: 6px 14px; border: 1px solid var(--axis); margin-left: -1px; cursor: pointer; }
+  fieldset label:first-of-type { border-radius: 6px 0 0 6px; margin-left: 0; }
+  fieldset label:last-of-type { border-radius: 0 6px 6px 0; }
+  fieldset input { position: absolute; opacity: 0; }
+  fieldset label:has(:checked) { background: var(--text); color: var(--surface); border-color: var(--text); }
+  fieldset label:has(:disabled) { color: var(--axis); cursor: not-allowed; }
+  fieldset label:has(:focus-visible) { outline: 2px solid var(--aluminium); outline-offset: 2px; z-index: 1; }
+  .pair figure { margin: 0; min-width: 0; }
+  body > figure { margin-inline: 0; margin-bottom: 0; }
+  .plot { position: relative; height: 240px; margin-top: 12px; }
+  .plot.tall { height: 340px; }
+  .values { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 4px; }
+  .reading { font-size: 1.375rem; font-weight: 650; margin: 2px 0; }
+  .note { margin-top: 12px; max-width: 70ch; }
+  .scroll { overflow-x: auto; margin-top: 12px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 8px 0 8px 20px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; }
+  th { color: var(--muted); font-size: .9rem; font-weight: 500; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Aluminium and PVC prices</h1>
+  <p id="fetched" class="muted">Loading prices…</p>
+  <p class="actions">
+    <a class="button" href="prices.xlsx" download>Download as Excel</a>
+    <a id="telegram" hidden>Get price alerts on Telegram</a>
+  </p>
+</header>
+
+<section id="latest" class="pair"></section>
+
+<form id="filters">
+  <fieldset>
+    <legend>Period</legend>
+    <label><input type="radio" name="period" value="1">1M</label>
+    <label><input type="radio" name="period" value="3">3M</label>
+    <label><input type="radio" name="period" value="12" checked>1Y</label>
+    <label><input type="radio" name="period" value="36">3Y</label>
+    <label><input type="radio" name="period" value="60">5Y</label>
+  </fieldset>
+  <fieldset>
+    <legend>Step</legend>
+    <label><input type="radio" name="step" value="daily" checked>Daily</label>
+    <label><input type="radio" name="step" value="monthly">Monthly</label>
+  </fieldset>
+</form>
+
+<figure>
+  <h2 id="compare-title"></h2>
+  <p id="compare-values" class="values"></p>
+  <div class="plot tall"><canvas id="compare" role="img"></canvas></div>
+  <p id="switch-note" class="muted note">Circles: the PVC contract moved to a later month, so part of that jump is not a market move.</p>
+</figure>
+
+<div class="pair">
+  <figure>
+    <h2>Aluminium, USD per tonne</h2>
+    <div class="plot"><canvas id="aluminium" role="img"></canvas></div>
+  </figure>
+  <figure>
+    <h2>PVC, CNY per tonne</h2>
+    <div class="plot"><canvas id="pvc" role="img"></canvas></div>
+  </figure>
+</div>
+
+<section>
+  <h2>Do the two prices move together?</h2>
+  <p class="muted">Last 5 years, whatever period is selected above</p>
+  <div id="relationship" class="pair" style="margin-top: 16px"></div>
+  <p id="conclusion" class="note"></p>
+  <p class="muted note">Correlation runs from −1 (always opposite) through 0 (no link) to +1 (always together).</p>
+</section>
+
+<section>
+  <h2 id="table-title"></h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Date</th><th>Aluminium, USD</th><th>Change</th><th>PVC, CNY</th><th>Change</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <p id="table-note" class="muted note"></p>
+</section>
+
+<footer class="muted">
+  <p>The latest price comes from <a href="https://www.investing.com/commodities/aluminum">Investing.com</a> when it is up to date there. Otherwise, and for older prices, it comes from the exchanges through Sina Finance: 3-month Aluminium in London and the most traded PVC contract in Dalian.</p>
+</footer>
+
+<script>
+const MATERIALS = { Aluminium: "--aluminium", PVC: "--pvc" };
+const $ = id => document.getElementById(id);
+const charts = {};
+let data;
+
+// Text helpers
+const number = (v, digits = 2) => v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+function percent(value) {
+  const v = Math.round(value * 10) / 10;
+  return (v > 0 ? "+" : v < 0 ? "−" : "") + number(Math.abs(v), 1) + "%";
+}
+function tickPercent(v) {
+  return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 1 }) + "%";
+}
+function movement(value) {
+  const v = Math.round(value * 10) / 10;
+  return v ? `${v > 0 ? "▲ up" : "▼ down"} ${number(Math.abs(v), 1)}%` : "unchanged";
+}
+function dateText(date, options = date.length === 7 ? { month: "short", year: "numeric" } : { day: "numeric", month: "short", year: "numeric" }) {
+  return new Date(date.length === 7 ? date + "-01" : date).toLocaleDateString("en-GB", { ...options, timeZone: "UTC" });
+}
+function add(parent, tag, text = "", className = "") {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  if (className) element.className = className;
+  parent.append(element);
+  return element;
+}
+function addKey(parent, material) {
+  const key = document.createElement("span");
+  key.className = "key";
+  key.style.background = `var(${MATERIALS[material]})`;
+  parent.prepend(key);
+}
+
+// The canvas needs the final colour, not the light-dark() rule
+function color(name) {
+  $("filters").style.setProperty("outline-color", `var(${name})`);
+  return getComputedStyle($("filters")).outlineColor;
+}
+
+const crosshair = {
+  id: "crosshair",
+  beforeDatasetsDraw({ ctx, chartArea, tooltip }) {
+    const point = tooltip?.getActiveElements()[0];
+    if (!point) return;
+    ctx.save();
+    ctx.strokeStyle = color("--axis");
+    ctx.beginPath();
+    ctx.moveTo(point.element.x, chartArea.top);
+    ctx.lineTo(point.element.x, chartArea.bottom);
+    ctx.stroke();
+    ctx.restore();
+  },
+};
+
+function draw(id, dates, lines, { axis, tooltip, footer, description }) {
+  $(id).setAttribute("aria-label", description);
+  charts[id]?.destroy();
+  const short = dates.length < 80 && dates[0].length > 7;
+  charts[id] = new Chart($(id), {
+    type: "line",
+    data: {
+      labels: dates,
+      datasets: lines.map(line => ({
+        label: line.material,
+        data: line.values,
+        borderColor: color(MATERIALS[line.material]),
+        borderWidth: 2,
+        borderJoinStyle: "round",
+        pointRadius: line.circles ? dates.map(d => (line.circles(d) ? 4 : 0)) : 0,
+        pointBackgroundColor: color("--surface"),
+        pointBorderWidth: 2,
+        pointHoverRadius: 5,
+        pointHoverBackgroundColor: color(MATERIALS[line.material]),
+        pointHoverBorderColor: color("--surface"),
+      })),
+    },
+    options: {
+      animation: false,
+      maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: color("--text"),
+          titleColor: color("--surface"),
+          bodyColor: color("--surface"),
+          footerColor: color("--surface"),
+          footerFont: { weight: "normal" },
+          padding: 10,
+          boxWidth: 14,
+          boxHeight: 2,
+          callbacks: {
+            title: ([item]) => dateText(item.label),
+            label: item => " " + tooltip(item.parsed.y, item.dataset.label, item.dataIndex),
+            labelColor: item => ({ backgroundColor: item.dataset.borderColor, borderColor: item.dataset.borderColor }),
+            footer: ([item]) => (footer ? footer(item.label) : ""),
+          },
+        },
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          border: { color: color("--axis") },
+          afterBuildTicks(axis) { // on longer charts, label the first day of a month
+            if (!short) axis.ticks = axis.ticks.filter(({ value: i }) => i === 0 ? dates[0].length === 7 : dates[i].slice(0, 7) !== dates[i - 1].slice(0, 7));
+          },
+          ticks: {
+            color: color("--muted"), maxRotation: 0, autoSkipPadding: 24, maxTicksLimit: 8,
+            callback(value) {
+              return dateText(this.getLabelForValue(value), short ? { day: "numeric", month: "short" } : { month: "short", year: "numeric" });
+            },
+          },
+        },
+        y: {
+          border: { display: false },
+          grid: { color: item => color(axis === tickPercent && item.tick.value === 0 ? "--axis" : "--grid") },
+          ticks: { color: color("--muted"), maxTicksLimit: 7, callback: value => axis(value) },
+        },
+      },
+    },
+    plugins: [crosshair],
+  });
+}
+
+function render() {
+  const form = $("filters").elements;
+  const monthly = form.step.value === "monthly";
+  for (const input of form.period) input.disabled = monthly && input.value < 12;
+  if (monthly && form.period.value < 12) form.period.value = "12";
+
+  // Start from the last date on or before the beginning of the period
+  const table = data[form.step.value];
+  const start = new Date(data.daily.dates.at(-1));
+  start.setUTCMonth(start.getUTCMonth() - form.period.value);
+  const from = Math.max(0, table.dates.findLastIndex(d => d <= start.toISOString().slice(0, d.length)));
+  const dates = table.dates.slice(from);
+  const switched = date => data.pvc_switches.some(d => d.startsWith(date));
+
+  const switchText = date => (switched(date) ? "The PVC contract switched here" : "");
+
+  const names = Object.keys(MATERIALS);
+  const prices = names.map(m => table[m].price.slice(from));
+  const growth = prices.map(p => p.map(v => (v / p[0] - 1) * 100));
+
+  $("compare-title").textContent = `Price change since ${dateText(dates[0])}`;
+  $("compare-values").textContent = "";
+  names.forEach((m, i) => addKey(add($("compare-values"), "span", `${m} ${percent(growth[i].at(-1))}`), m));
+
+  if (window.Chart) {
+    Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+    draw("compare", dates, names.map((material, i) => ({ material, values: growth[i], circles: material === "PVC" && switched })), {
+      axis: tickPercent,
+      tooltip: (value, material, i) => `${percent(value)}  ${material}, ${number(prices[names.indexOf(material)][i])} ${data.latest[material].currency}`,
+      footer: switchText,
+      description: `Line chart of price change since ${dateText(dates[0])}: ` + names.map((m, i) => `${m} ${percent(growth[i].at(-1))}`).join(", "),
+    });
+    names.forEach((material, i) => draw(material.toLowerCase(), dates, [{ material, values: prices[i], circles: material === "PVC" && switched }], {
+      axis: value => number(value, 0),
+      tooltip: value => `${number(value)} ${data.latest[material].currency}`,
+      footer: material === "PVC" && switchText,
+      description: `Line chart of the ${material} price from ${number(prices[i][0])} on ${dateText(dates[0])} to ${number(prices[i].at(-1))} ${data.latest[material].currency} on ${dateText(dates.at(-1))}`,
+    }));
+  } else {
+    document.querySelectorAll(".plot").forEach(p => (p.textContent = "The chart could not load. Check your connection and reload the page."));
+  }
+  $("switch-note").hidden = !dates.some(switched);
+
+  $("table-title").textContent = monthly ? "Latest months" : "Latest days";
+  $("rows").textContent = "";
+  let marked = false;
+  const count = Math.min(20, dates.length);
+  for (let i = table.dates.length - 1; i >= table.dates.length - count; i--) {
+    const row = add($("rows"), "tr");
+    add(row, "td", dateText(table.dates[i]));
+    for (const m of names) {
+      const change = table[m].change[i];
+      const star = m === "PVC" && switched(table.dates[i]);
+      marked ||= star;
+      add(row, "td", change === null ? "–" : number(table[m].price[i]));
+      const big = !monthly && Math.abs(change) >= data.alert_pct;
+      add(add(row, "td"), big ? "strong" : "span", change === null ? "–" : percent(change) + (star ? " *" : ""));
+    }
+  }
+  $("table-note").textContent = [
+    monthly ? "Price: the last one of the month." : `Bold: a move of ${data.alert_pct}% or more in a day${data.telegram ? ", which the Telegram bot reports" : ""}. A dash means there is no price for that day.`,
+    marked ? "* The PVC contract switched. The change is measured inside one contract, so it leaves out the jump between contracts." : "",
+    "The Excel file has all 5 years.",
+  ].filter(Boolean).join(" ");
+}
+
+function renderOnce() {
+  $("fetched").textContent = "Last fetched: " + new Date(data.fetched_at).toLocaleString("en-GB", { timeZone: "Asia/Tashkent", dateStyle: "medium", timeStyle: "short" }) + " (Tashkent)";
+  if (data.telegram) Object.assign($("telegram"), { href: data.telegram, hidden: false });
+
+  for (const [material, now] of Object.entries(data.latest)) {
+    const box = add($("latest"), "div");
+    addKey(add(box, "h2", material), material);
+    add(box, "p", number(now.price), "price");
+    add(box, "p", `${now.currency} per tonne`);
+    add(box, "p", `${movement(now.change)} from the previous trading day`);
+    add(box, "p", `${movement(now.year_change)} from a year ago`);
+    add(box, "p", `Price of ${dateText(now.date)}, ${now.source}`, "muted");
+  }
+
+  const link = data.relationship;
+  for (const [step, title, unit] of [["daily", "Day to day", "days"], ["monthly", "Month to month", "months"]]) {
+    const box = add($("relationship"), "div");
+    add(box, "p", title, "muted");
+    add(box, "p", link[step].reading, "reading");
+    add(box, "p", `Correlation ${link[step].r > 0 ? "+" : link[step].r < 0 ? "−" : ""}${number(Math.abs(link[step].r))}. Moved the same way in ${link[step].same_direction}% of ${link[step].n.toLocaleString("en-US")} ${unit}.`);
+  }
+  $("conclusion").textContent = link.monthly.reading === "No clear link"
+    ? "There is no reliable pattern: a move in one price says little about the other."
+    : link.monthly.r > 0
+      ? "There is no rule that one falls when the other rises. Over months they lean the same way, so a fall in one cannot be counted on to offset a rise in the other."
+      : "Over months they lean in opposite directions, so a fall in one can soften a rise in the other.";
+}
+
+addEventListener("DOMContentLoaded", async () => {
+  try {
+    const response = await fetch("data.json", { cache: "no-store" });
+    if (!response.ok) throw new Error(response.status);
+    data = await response.json();
+  } catch {
+    $("fetched").textContent = "Could not load the prices. Reload the page to try again.";
+    return;
+  }
+  renderOnce();
+  render();
+  $("filters").addEventListener("change", render);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+});
+</script>
+</body>
+</html>
