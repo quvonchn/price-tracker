@@ -50,9 +50,11 @@ There is no rule that one falls when the other rises. The monthly link also held
 
 ## Telegram alerts
 
-1. Create a bot with [@BotFather](https://t.me/BotFather) and a public channel, and add the bot to the channel as an administrator.
-2. Save the token as the repository secret `TELEGRAM_BOT_TOKEN` and the channel name, such as `@my_channel`, as the repository variable `TELEGRAM_CHAT_ID`.
-3. Start the workflow by hand. The bot sends the current prices, and the page shows a link to the channel.
+1. Create a bot with [@BotFather](https://t.me/BotFather), open it and press Start.
+2. Save two repository secrets: the token as `TELEGRAM_BOT_TOKEN`, and your chat ID as `TELEGRAM_CHAT_ID`. The chat ID is `message.chat.id` in the bot's `getUpdates` answer.
+3. Start the workflow by hand. The bot sends the current prices and a link to the site.
+
+To send the alerts to a public channel instead, add the bot to it as an administrator and use the channel name, such as `@my_channel`, as `TELEGRAM_CHAT_ID`. The page then shows a link to the channel.
 
 ## Run locally
 
