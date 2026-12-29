@@ -62,20 +62,25 @@ def reading(r, n):
     return f"{strength} link, {'same direction' if r > 0 else 'opposite directions'}"
 
 
-def alerts(latest, previous):
-    """Messages for big daily moves that an earlier run has not reported yet."""
+def alerts(latest, reported):
+    """Messages for big daily moves that have not been reported yet.
+
+    `reported` lists earlier alerts, such as "PVC 2026-12-28 rose". Each material
+    gets one alert per day and direction, also when its price moves around the limit.
+    Returns the messages and the new list.
+    """
     messages = []
+    reported = [r for r in reported if any(r.startswith(f"{m} {now['date']} ") for m, now in latest.items())]
     for material, now in latest.items():
-        before = previous.get(material, {})
-        reported = (
-            before.get("date") == now["date"]
-            and abs(before["change"]) >= ALERT_PCT
-            and before["change"] * now["change"] > 0
-        )
-        if abs(now["change"]) >= ALERT_PCT and not reported:
-            move = f"▲ {material} rose" if now["change"] > 0 else f"▼ {material} fell"
-            messages.append(f"{move} {abs(now['change']):.1f}% from the previous trading day\n{price_line(now)}")
-    return messages
+        verb = "rose" if now["change"] > 0 else "fell"
+        key = f"{material} {now['date']} {verb}"
+        if abs(now["change"]) >= ALERT_PCT and key not in reported:
+            arrow = "▲" if now["change"] > 0 else "▼"
+            messages.append(
+                f"{arrow} {material} {verb} {abs(now['change']):.1f}% from the previous trading day\n{price_line(now)}"
+            )
+            reported.append(key)
+    return messages, reported
 
 
 def price_line(now):

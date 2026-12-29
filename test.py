@@ -57,15 +57,16 @@ def pvc(change, date="2026-12-28"):
     return {"PVC": {"price": 5298.0, "currency": "CNY", "date": date, "change": change}}
 
 
-assert len(alerts(pvc(2.93), {})) == 1
-assert alerts(pvc(1.4), {}) == []
-assert alerts(pvc(2.93), pvc(1.6)) == []
-assert len(alerts(pvc(2.93), pvc(0.4))) == 1
-assert len(alerts(pvc(-2.0), pvc(1.6))) == 1
-assert len(alerts(pvc(2.93), pvc(2.0, "2026-12-25"))) == 1
+messages, reported = alerts(pvc(2.93), [])
+assert len(messages) == 1 and reported == ["PVC 2026-12-28 rose"]
+assert alerts(pvc(1.4), []) == ([], [])
+assert alerts(pvc(1.4), reported) == ([], reported)  # back under the limit: remembered, so no repeat later
+assert alerts(pvc(1.6), reported) == ([], reported)
+assert len(alerts(pvc(-2.0), reported)[0]) == 1
+assert alerts(pvc(2.93, "2026-12-29"), reported)[1] == ["PVC 2026-12-29 rose"]
 
 # Telegram text
-data = {"alerts": alerts(pvc(2.93), {}), "latest": pvc(2.93)}
+data = {"alerts": alerts(pvc(2.93), [])[0], "latest": pvc(2.93)}
 assert message(data, False, "me/prices") == (
     "▲ PVC rose 2.9% from the previous trading day\n5,298.00 CNY per tonne on 28 Dec 2026\n\nhttps://me.github.io/prices/"
 )

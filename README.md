@@ -10,7 +10,9 @@
 
 ## How it works
 
-GitHub Actions runs this three times on every working day (13:30, 18:30 and 00:30 in Tashkent) and publishes the site on GitHub Pages.
+GitHub Actions is scheduled to run this every 5 minutes on working days, and publishes the site on GitHub Pages. GitHub can start scheduled runs late or skip some. An open page loads new prices by itself.
+
+Three runs a day also try Investing.com. The others use only the exchange prices, because Investing.com does not open on GitHub's servers.
 
 | File | What it does |
 |---|---|

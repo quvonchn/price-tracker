@@ -317,7 +317,8 @@ function render() {
   ].filter(Boolean).join(" ");
 }
 
-function renderOnce() {
+function renderLatest() {
+  $("latest").textContent = $("relationship").textContent = "";
   $("fetched").textContent = "Last fetched: " + new Date(data.fetched_at).toLocaleString("en-GB", { timeZone: "Asia/Tashkent", dateStyle: "medium", timeStyle: "short" }) + " (Tashkent)";
   if (data.telegram) Object.assign($("telegram"), { href: data.telegram, hidden: false });
 
@@ -345,17 +346,24 @@ function renderOnce() {
       : "Over months they lean in opposite directions, so a fall in one can soften a rise in the other.";
 }
 
+async function load() {
+  const response = await fetch("data.json", { cache: "no-store" });
+  if (!response.ok) throw new Error(response.status);
+  const fresh = await response.json();
+  if (fresh.fetched_at === data?.fetched_at) return;
+  data = fresh;
+  renderLatest();
+  render();
+}
+
 addEventListener("DOMContentLoaded", async () => {
   try {
-    const response = await fetch("data.json", { cache: "no-store" });
-    if (!response.ok) throw new Error(response.status);
-    data = await response.json();
+    await load();
   } catch {
     $("fetched").textContent = "Could not load the prices. Reload the page to try again.";
     return;
   }
-  renderOnce();
-  render();
+  setInterval(() => load().catch(() => {}), 60_000); // an open page shows new prices by itself
   $("filters").addEventListener("change", render);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 });

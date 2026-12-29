@@ -11,6 +11,8 @@ from analysis import ALERT_PCT, alerts, combine, monthly_table, relationship, sa
 
 DOCS = Path(__file__).parent / "docs"
 DATA = DOCS / "data.json"
+# The 5-minute checks on GitHub use only the exchange prices, because Investing.com does not open there.
+SKIP_INVESTING = os.getenv("SKIP_INVESTING") == "true"
 CURRENCY = {"Aluminium": "USD", "PVC": "CNY"}
 
 
@@ -23,7 +25,7 @@ def collect():
         ("Aluminium", "aluminum", scraper.exchange_aluminium(), "Sina Finance (London Metal Exchange)"),
         ("PVC", "pvc-com-futures", pvc, "Sina Finance (Dalian Commodity Exchange)"),
     ):
-        price, from_investing = combine(exchange["close"], scraper.investing(slug))
+        price, from_investing = combine(exchange["close"], None if SKIP_INVESTING else scraper.investing(slug))
         change = price.pct_change()
         if material == "PVC" and not from_investing:
             change = same_contract_change(pvc, contracts)
@@ -57,7 +59,7 @@ def for_charts(prices, changes, date_format):
 
 
 def main():
-    previous = json.loads(DATA.read_text())["latest"] if DATA.exists() else {}
+    previous = json.loads(DATA.read_text()) if DATA.exists() else {}
     fetched_at = pd.Timestamp.now("Asia/Tashkent")
     prices, changes, sources = collect()
     today = max(price.index[-1] for price in prices.values())
@@ -79,12 +81,14 @@ def main():
             "Relationship": excel.relationship_sheet(link),
         },
     )
+    messages, reported = alerts(latest, previous.get("reported", []))
     channel = os.getenv("TELEGRAM_CHAT_ID", "")
     data = {
         "fetched_at": fetched_at.isoformat(timespec="seconds"),
         "latest": latest,
         "alert_pct": ALERT_PCT,
-        "alerts": alerts(latest, previous),
+        "alerts": messages,
+        "reported": reported,
         "telegram": f"https://t.me/{channel[1:]}" if channel.startswith("@") else None,
         "relationship": link,
         "pvc_switches": [f"{day:%Y-%m-%d}" for day in switched.index[switched]],
