@@ -26,6 +26,7 @@
   p { margin: 0; }
   .muted { color: var(--muted); font-size: .9rem; }
   .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 32px 48px; }
+  .exchange { margin-top: 12px; }
   body > * + *, body > figure { margin-top: 40px; }
   .price { font-size: 2.5rem; font-weight: 650; line-height: 1.2; }
   .key { display: inline-block; width: 18px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 8px; }
@@ -63,6 +64,7 @@
 <header>
   <h1>Aluminium and PVC prices</h1>
   <p id="fetched" class="muted">Loading prices…</p>
+  <p id="checked" class="muted"></p>
   <p class="actions">
     <a class="button" href="prices.xlsx" download>Download as Excel</a>
     <a id="telegram" hidden>Get price alerts on Telegram</a>
@@ -99,11 +101,11 @@
 
 <div class="pair">
   <figure>
-    <h2>Aluminium, USD per tonne</h2>
+    <h2>Aluminium exchange price, USD per tonne</h2>
     <div class="plot"><canvas id="aluminium" role="img"></canvas></div>
   </figure>
   <figure>
-    <h2>PVC, CNY per tonne</h2>
+    <h2>PVC exchange price, CNY per tonne</h2>
     <div class="plot"><canvas id="pvc" role="img"></canvas></div>
   </figure>
 </div>
@@ -126,10 +128,11 @@
 </section>
 
 <footer class="muted">
-  <p>The latest price comes from <a href="https://www.investing.com/commodities/aluminum">Investing.com</a> when it is up to date there. Otherwise, and for older prices, it comes from the exchanges through Sina Finance: 3-month Aluminium in London and the most traded PVC contract in Dalian.</p>
+  <p>The large prices are read from Investing.com: <a href="https://www.investing.com/commodities/aluminum">Aluminium</a> and <a href="https://www.investing.com/commodities/pvc-com-futures">PVC</a>. The exchange prices, the charts and the analysis use Sina Finance: 3-month Aluminium in London and the most traded PVC contract in Dalian.</p>
 </footer>
 
 <script>
+const PAGES = { Aluminium: "https://www.investing.com/commodities/aluminum", PVC: "https://www.investing.com/commodities/pvc-com-futures" };
 const MATERIALS = { Aluminium: "--aluminium", PVC: "--pvc" };
 const $ = id => document.getElementById(id);
 const charts = {};
@@ -331,7 +334,7 @@ function render() {
   }
   $("switch-note").hidden = !dates.some(switched);
 
-  $("table-title").textContent = month ? dateText(month, { month: "long", year: "numeric" }) + ", day by day" : monthly ? "Latest months" : "Latest days";
+  $("table-title").textContent = month ? dateText(month, { month: "long", year: "numeric" }) + ", day by day, exchange prices" : monthly ? "Latest months, exchange prices" : "Latest days, exchange prices";
   $("rows").textContent = "";
   let marked = false;
   const count = month ? dates.length : Math.min(20, dates.length);
@@ -356,17 +359,28 @@ function render() {
 
 function renderLatest() {
   $("latest").textContent = $("relationship").textContent = "";
-  $("fetched").textContent = `Last fetched: ${timeText(data.checked_at ?? data.fetched_at)} (Tashkent)` + (data.checked_at ? `. Charts and Excel: ${timeText(data.fetched_at)}` : "");
+  const fetched = Object.values(data.investing).map(page => page.fetched_at).sort().at(-1);
+  $("fetched").textContent = `Last fetched from Investing.com: ${timeText(fetched)} (Tashkent)`;
+  $("checked").textContent = `Exchange prices: ${timeText(data.checked_at ?? data.fetched_at)}` + (data.checked_at ? `. Charts and Excel: ${timeText(data.fetched_at)}` : "");
   if (data.telegram) Object.assign($("telegram"), { href: data.telegram, hidden: false });
 
   for (const [material, now] of Object.entries(data.latest)) {
     const box = add($("latest"), "div");
     addKey(add(box, "h2", material), material);
-    add(box, "p", number(now.price), "price");
-    add(box, "p", `${now.currency} per tonne`);
-    if (now.change !== null) add(box, "p", `${movement(now.change)} from the previous trading day`);
-    add(box, "p", `${movement(now.year_change)} from a year ago`);
-    add(box, "p", `Price of ${now.at ? timeText(now.at) : dateText(now.date)}, ${now.source}`, "muted");
+    const page = data.investing[material];
+    if (page) {
+      add(box, "p", number(page.price), "price");
+      add(box, "p", `${page.currency} per tonne`);
+      const source = add(box, "p", `Price of ${dateText(page.date)}, `);
+      Object.assign(add(source, "a", "Investing.com"), { href: PAGES[material] });
+      if (page.change !== null) add(box, "p", `${movement(page.change)} from the previous trading day`);
+      // More than a week behind the exchange is not a holiday
+      if (new Date(now.date) - new Date(page.date) > 7 * 86400_000) add(box, "p", `Investing.com has not updated this price since ${dateText(page.date)}.`);
+    }
+    const exchange = add(box, "div", "", "exchange muted");
+    add(exchange, "p", `Exchange price: ${number(now.price)} ${now.currency}` + (now.change === null ? "" : `, ${movement(now.change)} from the previous trading day`));
+    add(exchange, "p", `${movement(now.year_change)} from a year ago`);
+    add(exchange, "p", `${now.at ? timeText(now.at) : dateText(now.date)}, ${now.source}`);
   }
 
   const link = data.relationship;

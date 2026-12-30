@@ -2,7 +2,6 @@ name: Update prices
 on:
   schedule:
     - cron: "2-59/5 * * * 1-5" # every 5 minutes while the exchanges can be open
-    - cron: "30 8,13,19 * * 1-5" # also tries Investing.com
   workflow_dispatch:
   push:
     branches: [main]
@@ -18,10 +17,10 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.site.outputs.page_url }}
-    env:
-      SKIP_INVESTING: ${{ startsWith(github.event.schedule, '2-59/5') }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the save step needs the date of the last saved prices
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -30,10 +29,10 @@ jobs:
       - run: python test.py
       - run: node telegram-bot/test.mjs
       - name: Collect and analyse
-        run: xvfb-run python main.py
+        run: python main.py
       - name: Save the new prices once a day
         run: |
-          [ $(($(date +%s) - $(git log -1 --format=%ct))) -gt 72000 ] || exit 0
+          [ $(($(date +%s) - $(git log -1 --format=%ct -- docs/data.json))) -gt 72000 ] || exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs

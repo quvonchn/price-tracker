@@ -1,7 +1,7 @@
 """Where the prices come from.
 
 Investing.com, opened in Chrome with Selenium, gives the current price and about
-a month of daily prices. Sina Finance gives years of daily prices from the
+a month of daily prices of the two pages named in the task. Sina Finance gives years of daily prices from the
 exchanges: London (LME) for Aluminium and Dalian (DCE) for PVC.
 """
 import json
@@ -50,7 +50,7 @@ def investing(slug):
         traded = driver.find_element(By.CSS_SELECTOR, '[data-test="trading-time-label"]')
         prices[pd.Timestamp(traded.get_attribute("datetime")[:10])] = to_price(current.text)
         return pd.Series(prices).sort_index()
-    except Exception as e:  # whatever went wrong, the exchange prices are used instead
+    except Exception as e:  # whatever went wrong, the last saved prices are kept
         print(f"Investing.com {slug}: {type(e).__name__}")
         return None
     finally:

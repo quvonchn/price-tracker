@@ -2,23 +2,27 @@
 
 **Site: https://quvonchn.github.io/price-tracker/**
 
-- Current price of both materials, with the time it was last fetched
+- Current price of both materials from the two Investing.com pages in the task, with the time it was last fetched
+- Live exchange price next to it
 - Line charts for 1 month to 5 years, by day or by month, or one chosen month day by day
 - Analysis of whether the two prices move together
-- **Download as Excel**: latest prices, 5 years of daily prices, monthly summary, analysis
+- **Download as Excel**: latest prices, daily Investing.com prices, 5 years of daily exchange prices, monthly summary, analysis
 - Telegram bot [@alu_pvc_narx_bot](https://t.me/alu_pvc_narx_bot) in Uzbek, Russian and English: current prices on Start, and a message when a price moves 1.5% or more in a day
 
 ## How it works
 
-- **Live prices:** a Cloudflare Worker checks the exchange prices every minute. It sends the Telegram alerts and gives the page its current prices. An open page refreshes them every minute.
-- **Charts, analysis and Excel:** GitHub Actions is scheduled to rebuild them every 5 minutes on working days and publishes the site on GitHub Pages. GitHub can start scheduled runs late or skip some. Three runs a day also try Investing.com. The others use only the exchange prices, because Investing.com does not open on GitHub's servers.
+- **Investing.com prices:** `investing.py` opens both pages in Chrome with Selenium and saves the prices in `docs/investing.json`. It runs three times a day on a computer (`update-investing.sh`) and pushes the file, because Investing.com does not open on GitHub's servers. While that computer is off, the page keeps the last price with its date.
+- **Live exchange prices:** a Cloudflare Worker checks the exchange prices every minute. It sends the Telegram alerts and gives the page its current prices. An open page refreshes them every minute.
+- **Charts, analysis and Excel:** GitHub Actions is scheduled to rebuild them every 5 minutes on working days and publishes the site on GitHub Pages. GitHub can start scheduled runs late or skip some.
 
 | File | What it does |
 |---|---|
-| `scraper.py` | Gets the prices: Investing.com with Selenium, exchange history from Sina Finance |
+| `scraper.py` | Reads Investing.com with Selenium and exchange history from Sina Finance |
+| `investing.py` | Saves the daily Investing.com prices of both materials |
+| `update-investing.sh` | Runs `investing.py` and pushes the new prices |
 | `analysis.py` | Daily and monthly changes, correlation (pandas) |
 | `excel.py` | Builds the Excel file |
-| `main.py` | Runs the three above and saves `docs/data.json` and `docs/prices.xlsx` |
+| `main.py` | Combines the Investing.com and exchange prices and saves `docs/data.json` and `docs/prices.xlsx` |
 | `telegram-bot/` | Telegram bot and live prices (Cloudflare Worker with a D1 database) |
 | `docs/index.html` | The page, with charts by Chart.js |
 | `test.py` | Checks the calculations |
@@ -30,11 +34,11 @@
 | Aluminium, USD per tonne | [aluminum](https://www.investing.com/commodities/aluminum) | London Metal Exchange, 3-month (`AHD`) |
 | PVC, CNY per tonne | [pvc-com-futures](https://www.investing.com/commodities/pvc-com-futures) | Dalian Commodity Exchange, most traded contract (`V0`) |
 
-Investing.com is used when its price is as recent as the exchange's. Otherwise the exchange price is used, and the page names the source.
+The large prices on the page are from Investing.com. The charts, the analysis and the Telegram bot use the exchange prices, because Investing.com shows only about a month of Aluminium prices and one old PVC price.
 
 ## Two problems in the data
 
-**The Investing.com PVC page is out of date.** On 29 December 2026 it still showed 4,809 CNY from 7 March 2025. The scraper compares dates, so it takes the Dalian price instead.
+**The Investing.com PVC page is out of date.** On 29 December 2026 it still showed 4,809 CNY from 7 March 2025. The page shows that price with its date and says that it is not updated. The current Dalian exchange price is next to it.
 
 **PVC futures jump when the contract changes.** Three times a year the most traded contract moves to a later month and the quoted price can jump by up to 6% without a market move. On 16 December 2025 the quote rose 8.2%, but the same contract rose only 1.9%. All daily and monthly changes, the correlation and the alerts are therefore measured inside one contract. The charts show the quoted price and mark these days with circles.
 
@@ -73,6 +77,7 @@ Requires Python 3.11 or later and Google Chrome.
 pip install -r requirements.txt
 python test.py
 node telegram-bot/test.mjs
+python investing.py
 python main.py
 python -m http.server --directory docs
 ```

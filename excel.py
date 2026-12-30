@@ -1,4 +1,4 @@
-"""The Excel file behind the Download button: latest prices, daily prices, months, relationship."""
+"""The Excel file behind the Download button: latest prices, Investing.com, exchange prices by day and month, relationship."""
 import pandas as pd
 from openpyxl.styles import Alignment, Font
 
@@ -17,23 +17,33 @@ def number_format(column):
     }.get(column, "General")
 
 
-def latest_sheet(latest, fetched_at):
+def latest_sheet(investing, exchange, fetched_at):
+    """The Investing.com prices first, then the exchange prices."""
+    rows = [(m, "Investing.com", row, pd.Timestamp(row["fetched_at"])) for m, row in investing.items()]
+    rows += [(m, row["source"], row, fetched_at) for m, row in exchange.items()]
     return pd.DataFrame(
         [
             {
                 "Material": material,
+                "Source": source,
                 "Price": row["price"],
                 "Currency": row["currency"],
                 "Unit": "tonne",
                 "Price date": pd.Timestamp(row["date"]),
-                "Daily change": row["change"] / 100,
-                "Change in a year": row["year_change"] / 100,
-                "Source": row["source"],
-                "Fetched at (Tashkent)": fetched_at.tz_localize(None).floor("s"),
+                "Daily change": None if row["change"] is None else row["change"] / 100,
+                "Change in a year": row["year_change"] / 100 if "year_change" in row else None,
+                "Fetched at (Tashkent)": fetched.tz_localize(None).floor("s"),
             }
-            for material, row in latest.items()
+            for material, source, row, fetched in rows
         ]
     ).set_index("Material")
+
+
+def investing_sheet(pages, currency):
+    """Every daily price read from the two Investing.com pages."""
+    table = pd.DataFrame({f"{m}, {currency[m]}/t": pd.Series(page["daily"]) for m, page in pages.items()})
+    table.index = pd.to_datetime(table.index)
+    return table.sort_index(ascending=False).rename_axis("Date")
 
 
 def daily_sheet(prices, changes, switched, currency):

@@ -1,7 +1,8 @@
 """Run with: python test.py"""
 import pandas as pd
 
-from analysis import combine, monthly_table, reading, relationship, same_contract_change
+from analysis import monthly_table, reading, relationship, same_contract_change
+from investing import latest, merge
 from scraper import parse_history, to_price
 
 
@@ -24,12 +25,12 @@ assert parse_history('x=([{"d":"2026-12-28","c":"5298.000","v":"1120091"}]);')["
 assert parse_history('x=([{"date":"2026-12-24","close":"2583.000","volume":"16862"}]);')["volume"].iloc[0] == 16862
 assert parse_history("x=(null);").empty
 
-# Investing.com is used only when it is as recent as the exchange
-exchange = days("2026-12-21", [10, 11, 12, 13])
-assert combine(exchange, None) == (exchange, False) or combine(exchange, None)[1] is False
-assert combine(exchange, days("2026-12-21", [10, 11, 12]))[1] is False
-prices, used = combine(exchange, days("2026-12-23", [12.5, 13.5]))
-assert used and prices.tolist() == [10, 11, 12.5, 13.5]
+# Investing.com: new days are added, today's price is replaced, a failed page keeps the old prices
+saved = merge({}, days("2026-12-21", [10, 11]), "t1")
+assert latest(saved) == {"price": 11, "date": "2026-12-22", "change": 10.0, "fetched_at": "t1"}
+assert merge(saved, None, "t2") == saved
+assert merge(saved, days("2026-12-22", [12, 13]), "t2")["daily"] == {"2026-12-21": 10, "2026-12-22": 12, "2026-12-23": 13}
+assert latest(merge({}, days("2025-03-07", [4809]), "t1"))["change"] is None
 
 # A contract switch: the quoted price jumps 100 to 110, but the new contract rose only 1%
 main = pd.DataFrame({"close": days("2026-12-14", [100, 110.0, 121.0]), "volume": days("2026-12-14", [5, 6, 7])})

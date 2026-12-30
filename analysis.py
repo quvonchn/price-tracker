@@ -4,17 +4,6 @@ import pandas as pd
 ALERT_PCT = 1.5  # a daily move this big happens about once a week per material
 
 
-def combine(exchange, investing):
-    """Exchange history, with the last month taken from Investing.com when that is up to date.
-
-    Investing.com is out of date when the exchange has a price for a later day.
-    Returns the prices and whether Investing.com was used.
-    """
-    if investing is None or investing.index[-1] < exchange.index[-1]:
-        return exchange, False
-    return pd.concat([exchange[exchange.index < investing.index[0]], investing]), True
-
-
 def same_contract_change(main, contracts):
     """Daily change of PVC, always measured inside one futures contract.
 
